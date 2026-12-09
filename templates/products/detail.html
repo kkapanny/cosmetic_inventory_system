@@ -63,13 +63,15 @@
                         </dl>
 
                         <div class="d-flex flex-wrap gap-2">
-                            {% if can_manage_product %}
+                            {% if can_edit_product %}
                                 <a
                                     href="{% url 'products:update' product.slug %}"
                                     class="btn btn-primary"
                                 >
                                     Редактировать
                                 </a>
+                            {% endif %}
+                            {% if can_delete_product %}
                                 <a
                                     href="{% url 'products:delete' product.slug %}"
                                     class="btn btn-outline-danger"

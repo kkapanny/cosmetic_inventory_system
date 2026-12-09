@@ -12,6 +12,7 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView
 from cosmetic_inventory.utils import DataMixin
 from products.forms import ProductFilterForm, ProductForm
 from products.models import Brand, Category, Product
+from products.permissions import can_manage_any_product
 
 
 PRODUCT_SORTS = {
@@ -110,7 +111,9 @@ class ProductUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
 
     def get_queryset(self):
         queryset = Product.objects.all()
-        if self.request.user.is_superuser:
+        if can_manage_any_product(
+            self.request.user, "products.change_product"
+        ):
             return queryset
         return queryset.filter(owner=self.request.user)
 
@@ -127,7 +130,9 @@ class ProductUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
 @require_http_methods(["GET", "POST"])
 def product_delete(request: HttpRequest, slug: str) -> HttpResponse:
     queryset = Product.objects.with_inventory_relations()
-    if not request.user.is_superuser:
+    if not can_manage_any_product(
+        request.user, "products.delete_product"
+    ):
         queryset = queryset.filter(owner=request.user)
     product = get_object_or_404(
         queryset,
@@ -169,17 +174,26 @@ class ProductDetailView(DataMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         today = current_date()
+        is_owner = (
+            self.request.user.is_authenticated
+            and self.object.owner_id == self.request.user.pk
+        )
         return self.get_mixin_context(
             context,
             title=self.object.name,
             quantity_status=self.object.get_quantity_status(),
             expiry_status=self.object.get_expiry_status(today),
             needs_attention=self.object.needs_restock(today),
-            can_manage_product=(
-                self.request.user.is_authenticated
-                and (
-                    self.request.user.is_superuser
-                    or self.object.owner_id == self.request.user.pk
+            can_edit_product=(
+                is_owner
+                or can_manage_any_product(
+                    self.request.user, "products.change_product"
+                )
+            ),
+            can_delete_product=(
+                is_owner
+                or can_manage_any_product(
+                    self.request.user, "products.delete_product"
                 )
             ),
         )

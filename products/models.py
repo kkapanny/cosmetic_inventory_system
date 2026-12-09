@@ -184,6 +184,12 @@ class Product(models.Model):
 
     class Meta:
         ordering = ["expiry_date", "name", "pk"]
+        permissions = [
+            (
+                "manage_any_product",
+                "Может управлять средствами других пользователей",
+            ),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(quantity__gte=0),

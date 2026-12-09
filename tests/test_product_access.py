@@ -2,6 +2,8 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 from django.utils.timezone import localdate
@@ -62,6 +64,12 @@ def product_data(**changes):
     }
     data.update(changes)
     return data
+
+
+@pytest.fixture
+def manager_group():
+    call_command("setup_inventory_managers", verbosity=0)
+    return Group.objects.get(name="Менеджеры инвентаря")
 
 
 def test_anonymous_users_cannot_create_edit_or_delete(product) -> None:
@@ -155,3 +163,101 @@ def test_superuser_can_manage_legacy_products(users) -> None:
     assert f'href="/products/{legacy.slug}/edit/"' in client_for(
         admin
     ).get(legacy.get_absolute_url()).content.decode()
+
+
+def test_manager_group_setup_is_repeatable(manager_group) -> None:
+    call_command("setup_inventory_managers", verbosity=0)
+    assert Group.objects.filter(name="Менеджеры инвентаря").count() == 1
+    codenames = set(
+        manager_group.permissions.values_list("codename", flat=True)
+    )
+    assert {
+        "view_product",
+        "change_product",
+        "delete_product",
+        "manage_any_product",
+    } <= codenames
+
+
+def test_manager_can_edit_and_delete_other_users_product(
+    users, product, manager_group
+) -> None:
+    owner, manager, _ = users
+    manager.groups.add(manager_group)
+    fresh_manager = get_user_model().objects.get(pk=manager.pk)
+    assert fresh_manager.has_perm("products.change_product")
+    assert fresh_manager.has_perm("products.manage_any_product")
+    assert not owner.has_perm("products.manage_any_product")
+    client = client_for(manager)
+    update_url = reverse("products:update", args=[product.slug])
+    delete_url = reverse("products:delete", args=[product.slug])
+
+    assert client.get(update_url).status_code == 200
+    changed = client.post(
+        update_url, product_data(name="Исправленное средство")
+    )
+    assert changed.status_code == 302
+    product.refresh_from_db()
+    assert product.name == "Исправленное средство"
+    assert product.owner_id == owner.pk
+
+    detail = client.get(product.get_absolute_url()).content.decode()
+    assert f'href="/products/{product.slug}/edit/"' in detail
+    assert f'href="/products/{product.slug}/delete/"' in detail
+    assert client.get(delete_url).status_code == 200
+    assert client.post(delete_url).status_code == 302
+    assert not Product.objects.filter(pk=product.pk).exists()
+
+
+def test_standard_permission_alone_does_not_bypass_ownership(
+    users, product, manager_group
+) -> None:
+    _, other, _ = users
+    change = Permission.objects.get(
+        content_type__app_label="products",
+        content_type__model="product",
+        codename="change_product",
+    )
+    override = Permission.objects.get(
+        content_type__app_label="products",
+        content_type__model="product",
+        codename="manage_any_product",
+    )
+    url = reverse("products:update", args=[product.slug])
+
+    other.user_permissions.add(change)
+    assert get_user_model().objects.get(pk=other.pk).has_perm(
+        "products.change_product"
+    )
+    assert client_for(other).get(url).status_code == 404
+    other.user_permissions.add(override)
+    assert get_user_model().objects.get(pk=other.pk).has_perm(
+        "products.manage_any_product"
+    )
+    assert client_for(other).get(url).status_code == 200
+    detail = client_for(other).get(product.get_absolute_url()).content.decode()
+    assert f'href="/products/{product.slug}/edit/"' in detail
+    assert f'href="/products/{product.slug}/delete/"' not in detail
+    assert client_for(other).get(
+        reverse("products:delete", args=[product.slug])
+    ).status_code == 404
+    other.user_permissions.remove(change)
+    assert not get_user_model().objects.get(pk=other.pk).has_perm(
+        "products.change_product"
+    )
+    assert client_for(other).get(url).status_code == 404
+    other.user_permissions.remove(override)
+    fresh = get_user_model().objects.get(pk=other.pk)
+    assert not fresh.has_perm("products.manage_any_product")
+
+
+def test_manager_badge_reflects_group_membership(users, manager_group) -> None:
+    owner, manager, _ = users
+    manager.groups.add(manager_group)
+    manager_home = client_for(manager).get("/").content.decode()
+    ordinary_home = client_for(owner).get("/").content.decode()
+    assert "Менеджер" in manager_home
+    assert "Менеджер" not in ordinary_home
+
+    manager.groups.remove(manager_group)
+    assert "Менеджер" not in client_for(manager).get("/").content.decode()

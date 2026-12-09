@@ -52,6 +52,9 @@
         <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
             {% if user.is_authenticated %}
                 <span class="small text-secondary px-2">{{ user.name|default:user.username }}</span>
+                {% if is_manager %}
+                    <span class="badge text-bg-success">Менеджер</span>
+                {% endif %}
                 <a class="nav-link px-2{% if request.resolver_match.url_name == 'profile' %} active{% endif %}"
                    href="{% url 'users:profile' %}"
                    {% if request.resolver_match.url_name == 'profile' %}aria-current="page"{% endif %}>
