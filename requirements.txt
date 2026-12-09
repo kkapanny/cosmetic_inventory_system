@@ -4,3 +4,4 @@ Unidecode==1.4.*
 django-debug-toolbar==8.0.0
 flake8>=7.0
 pytest>=8.0
+pytest-django>=4.11,<5

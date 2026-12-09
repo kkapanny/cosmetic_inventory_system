@@ -1,15 +1,6 @@
-import os
 from datetime import date
 
-import django
 from django.db import models
-
-
-os.environ.setdefault(
-    "DJANGO_SETTINGS_MODULE",
-    "cosmetic_inventory.settings",
-)
-django.setup()
 
 
 def make_product(quantity: int = 1):
