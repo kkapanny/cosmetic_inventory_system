@@ -51,6 +51,7 @@ Cosmetic Inventory System предназначена для хранения с�
 - JSON как исходный формат данных для импорта;
 - Git;
 - pytest;
+- pytest-django для запуска тестов Django с отдельной базой данных;
 - flake8.
 
 Основной стек проекта: язык Python 3, фреймворк Django 5.2 и СУБД SQLite.
@@ -115,6 +116,9 @@ Cosmetic Inventory System/
 │
 ├── homepage/
 │   ├── migrations/
+│   ├── tests/
+│   │   ├── test_urls.py
+│   │   └── test_views.py
 │   ├── urls.py
 │   └── views.py
 │
@@ -127,6 +131,13 @@ Cosmetic Inventory System/
 │   │   ├── 0005_product_image.py
 │   │   ├── 0006_product_owner.py
 │   │   └── 0007_alter_product_options.py
+│   ├── tests/
+│   │   ├── test_access.py
+│   │   ├── test_forms.py
+│   │   ├── test_managers.py
+│   │   ├── test_models.py
+│   │   ├── test_urls.py
+│   │   └── test_views.py
 │   ├── admin.py
 │   ├── context_processors.py
 │   ├── forms.py
@@ -138,6 +149,11 @@ Cosmetic Inventory System/
 ├── users/
 │   ├── management/commands/setup_inventory_managers.py
 │   ├── migrations/0001_initial.py
+│   ├── tests/
+│   │   ├── test_forms.py
+│   │   ├── test_models.py
+│   │   ├── test_urls.py
+│   │   └── test_views.py
 │   ├── admin.py
 │   ├── context_processors.py
 │   ├── forms.py
@@ -202,7 +218,6 @@ Cosmetic Inventory System/
 │   └── products.json
 │
 ├── tests/
-│   ├── conftest.py
 │   ├── test_database.py
 │   ├── test_admin.py
 │   ├── test_auth.py
@@ -218,11 +233,14 @@ Cosmetic Inventory System/
 │   ├── test_queries.py
 │   ├── test_storage.py
 │   ├── test_registration.py
+│   ├── test_test_environment.py
 │   ├── test_users.py
 │   └── test_web.py
 │
+├── conftest.py
 ├── main.py
 ├── manage.py
+├── pytest.ini
 ├── storage.py
 ├── utils.py
 ├── requirements.txt
@@ -742,6 +760,11 @@ SQL-запросы или `sqlite3`.
 
 Содержит вспомогательные функции безопасного консольного ввода.
 
+### `pytest.ini`, `conftest.py`
+
+Настраивают обнаружение тестов и общие фикстуры пользователей, средства,
+авторизованного клиента и тестовой базы с исходными данными инвентаря.
+
 ## 12. Установка и запуск
 
 Клонировать репозиторий и перейти в каталог проекта:
@@ -856,7 +879,32 @@ python main.py
 
 ## 13. Тестирование
 
-Тесты находятся в каталоге `tests/`:
+Тесты запускаются через `pytest` с плагином `pytest-django`. Файл `pytest.ini`
+указывает модуль настроек `cosmetic_inventory.settings`, имена тестовых файлов
+и каталоги поиска `tests/`, `homepage/`, `products/`, `users/`. Настройка
+`django_debug_mode = keep` сохраняет режим `DEBUG` проекта при проверке
+маршрутов Django Debug Toolbar.
+
+Корневой `conftest.py` использует фикстуру `db` плагина: для каждого теста
+создаётся изолированное состояние базы и загружаются образцы средств из
+`data/cosmetic_inventory.sqlite`. Общие фикстуры создают двух пользователей,
+средство с владельцем и авторизованный HTTP-клиент. Тесты не используют рабочую
+`db.sqlite3`.
+
+Тесты распределены по приложениям:
+
+- `homepage/tests/` проверяет маршрут и содержимое главной страницы;
+- `products/tests/test_models.py` и `test_managers.py` проверяют связи,
+  ограничения, складские правила, поиск и отбор средств;
+- `products/tests/test_forms.py`, `test_urls.py` и `test_views.py` проверяют
+  ввод данных, маршруты, каталог, карточку средства, создание и статистику;
+- `products/tests/test_access.py` проверяет публичный просмотр карточки,
+  сочетания разрешений для работы с чужими средствами и отзыв доступа;
+- `users/tests/` проверяет пользовательскую модель, формы, маршруты и полный
+  путь от регистрации до выхода из системы.
+
+Сохранённые тесты в корневом каталоге `tests/` проверяют также предыдущие этапы
+разработки:
 
 - `test_products.py` проверяет модель предметной области и операции над коллекцией;
 - `test_database.py` проверяет схему SQLite, ключи и импорт данных;
@@ -883,15 +931,25 @@ python main.py
 - `test_profile.py` проверяет редактирование только собственного профиля;
 - `test_product_access.py` проверяет владельца, ограничения доступа и права
   группы менеджеров;
-- `conftest.py` создаёт для тестов отдельную временную ORM-базу.
+- `test_test_environment.py` проверяет отделение тестовой базы от рабочей.
 
-Запуск всех тестов:
+Проверить обнаружение тестов, запустить группу или отдельный сценарий:
+
+```bash
+python -m pytest --collect-only -q
+python -m pytest products/tests/ -q
+python -m pytest users/tests/test_views.py::test_user_can_register_login_edit_profile_and_logout -q
+python -m pytest -k cross_owner -q
+```
+
+После исправления ошибки можно повторно запустить упавшие тесты командой
+`python -m pytest --lf -q`. Полный набор запускается так:
 
 ```bash
 python -m pytest -v
 ```
 
-Текущий результат проверки: `168 passed`.
+Текущий результат проверки: `228 passed`.
 
 ## 14. Проверка качества кода
 
@@ -953,6 +1011,13 @@ git diff
 - `PR14: restrict product changes to owners`;
 - `PR14: add manager group and cross-owner permissions`;
 - итоговая контрольная точка с обновлением README — `ПР14`.
+
+Тестирование ПР15 разделено на отдельные смысловые коммиты:
+
+- `PR15: configure isolated Django tests`;
+- `PR15: test product models and inventory queries`;
+- `PR15: test routes, views and product forms`;
+- `PR15: test users and product access`.
 
 ## 16. Текущее состояние проекта
 
@@ -1018,7 +1083,10 @@ git diff
 - поиск, фильтры, быстрое редактирование и групповое действие в Django Admin;
 - Django Debug Toolbar и анализ SQL-запросов;
 - автоматизированные тесты предметной области, базы данных, SQL-запросов,
-  JSON-хранилища, административного и веб-интерфейса.
+  JSON-хранилища, административного и веб-интерфейса;
+- pytest-django, отдельная тестовая база и общие фикстуры;
+- тесты моделей, QuerySet, форм, маршрутов, представлений, пользователей и
+  разграничения доступа, распределённые по приложениям.
 
 Веб-представления работают через Django ORM. Прямой SQL и `sqlite3` сохранены
 только как результат ПР7 и не используются слоем представлений.
