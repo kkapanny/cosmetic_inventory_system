@@ -49,14 +49,15 @@ class ProductAdmin(admin.ModelAdmin):
         "low_stock",
         "expiry_date",
         "stock_state",
+        "owner",
     )
     list_display_links = ("name",)
     list_editable = ("quantity",)
     search_fields = ("name", "brand__name", "category__name")
-    list_filter = ("low_stock", "brand", "category", "expiry_date")
+    list_filter = ("low_stock", "brand", "category", "expiry_date", "owner")
     ordering = ("expiry_date", "name")
     list_per_page = 25
-    list_select_related = ("brand", "category")
+    list_select_related = ("brand", "category", "owner")
     readonly_fields = ("slug", "low_stock", "stock_state")
     actions = ("restock_selected",)
     view_on_site = True

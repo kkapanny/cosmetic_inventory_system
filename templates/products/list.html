@@ -14,12 +14,14 @@
                     Всего позиций: {{ page_obj.paginator.count }}
                 </p>
             </div>
-            <a
-                href="{% url 'products:create' %}"
-                class="btn btn-primary flex-shrink-0"
-            >
-                Добавить средство
-            </a>
+            {% if user.is_authenticated %}
+                <a
+                    href="{% url 'products:create' %}"
+                    class="btn btn-primary flex-shrink-0"
+                >
+                    Добавить средство
+                </a>
+            {% endif %}
         </header>
 
         <div class="card mb-4">

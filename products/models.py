@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
@@ -111,6 +112,14 @@ class Product(models.Model):
         upload_to="products/",
         blank=True,
         verbose_name="Изображение",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="products",
+        null=True,
+        blank=True,
+        verbose_name="Владелец",
     )
     slug = models.SlugField(
         max_length=220,

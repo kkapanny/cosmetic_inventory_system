@@ -5,6 +5,8 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.staticfiles import finders
 from django.db import connection
@@ -30,8 +32,34 @@ FIXED_TODAY = date(2026, 11, 1)
 
 
 # создание тестового HTTP-клиента
-def make_client() -> Client:
-    return Client(HTTP_HOST="localhost")
+def make_client(user=None) -> Client:
+    client = Client(HTTP_HOST="localhost")
+    if user is not None:
+        client.force_login(user)
+    return client
+
+
+@pytest.fixture
+def web_user():
+    user = get_user_model().objects.create_user(
+        username="web-user",
+        name="Тестовый пользователь",
+        password="safe-password",
+    )
+    yield user
+    Product.objects.filter(owner=user).delete()
+    user.delete()
+
+
+@pytest.fixture
+def web_admin():
+    user = get_user_model().objects.create_superuser(
+        username="web-admin",
+        email="web-admin@example.com",
+        password="safe-password",
+    )
+    yield user
+    user.delete()
 
 
 def make_product_image() -> SimpleUploadedFile:
@@ -64,8 +92,8 @@ def test_named_routes() -> None:
     ) == "/products/tonalnyi-krem-1/"
 
 
-def test_product_create_page_displays_modelform() -> None:
-    response = make_client().get(reverse("products:create"))
+def test_product_create_page_displays_modelform(web_user) -> None:
+    response = make_client(web_user).get(reverse("products:create"))
     html = response.content.decode()
 
     assert response.status_code == 200
@@ -86,13 +114,13 @@ def test_product_create_uses_createview() -> None:
     )
 
 
-def test_product_create_saves_uploaded_image() -> None:
+def test_product_create_saves_uploaded_image(web_user) -> None:
     brand = Brand.objects.get(name="Maybelline")
     category = Category.objects.get(name="Глаза")
 
     with tempfile.TemporaryDirectory() as media_root:
         with override_settings(MEDIA_ROOT=media_root):
-            response = make_client().post(
+            response = make_client(web_user).post(
                 reverse("products:create"),
                 {
                     "name": "Крем с изображением",
@@ -113,10 +141,10 @@ def test_product_create_saves_uploaded_image() -> None:
                 product.delete()
 
 
-def test_product_create_saves_valid_post_and_redirects() -> None:
+def test_product_create_saves_valid_post_and_redirects(web_user) -> None:
     brand = Brand.objects.get(name="Maybelline")
     category = Category.objects.get(name="Глаза")
-    response = make_client().post(
+    response = make_client(web_user).post(
         reverse("products:create"),
         {
             "name": "Карандаш для глаз",
@@ -135,11 +163,11 @@ def test_product_create_saves_valid_post_and_redirects() -> None:
         product.delete()
 
 
-def test_product_create_shows_errors_without_saving() -> None:
+def test_product_create_shows_errors_without_saving(web_user) -> None:
     brand = Brand.objects.get(name="Estel")
     category = Category.objects.get(name="Волосы")
     products_before = Product.objects.count()
-    response = make_client().post(
+    response = make_client(web_user).post(
         reverse("products:create"),
         {
             "name": "Просроченный кондиционер",
@@ -159,17 +187,19 @@ def test_product_create_shows_errors_without_saving() -> None:
     assert 'id="id_expiry_date_error"' in html
 
 
-def test_product_create_rejects_post_without_csrf_token() -> None:
-    response = Client(
+def test_product_create_rejects_post_without_csrf_token(web_user) -> None:
+    client = Client(
         HTTP_HOST="localhost",
         enforce_csrf_checks=True,
-    ).post(reverse("products:create"), {})
+    )
+    client.force_login(web_user)
+    response = client.post(reverse("products:create"), {})
 
     assert response.status_code == 403
 
 
-def test_product_create_escapes_bound_values() -> None:
-    response = make_client().post(
+def test_product_create_escapes_bound_values(web_user) -> None:
+    response = make_client(web_user).post(
         reverse("products:create"),
         {
             "name": "<script>alert('test')</script>",
@@ -184,9 +214,9 @@ def test_product_create_escapes_bound_values() -> None:
     assert "<script>alert('test')</script>" not in html
 
 
-def test_product_update_page_uses_existing_instance() -> None:
+def test_product_update_page_uses_existing_instance(web_admin) -> None:
     product = Product.objects.get(name="Тушь для ресниц")
-    response = make_client().get(
+    response = make_client(web_admin).get(
         reverse("products:update", args=[product.slug])
     )
     html = response.content.decode()
@@ -224,7 +254,7 @@ def test_product_class_views_use_data_mixin() -> None:
     assert ProductListView.paginate_by == 6
 
 
-def test_data_mixin_sets_browser_titles_without_leaking_context() -> None:
+def test_data_mixin_sets_titles_without_context_leak(web_admin) -> None:
     titles = (
         ("/products/", "Косметические средства"),
         ("/products/tonalnyi-krem-1/", "Тональный крем"),
@@ -234,7 +264,7 @@ def test_data_mixin_sets_browser_titles_without_leaking_context() -> None:
     )
 
     for url, title in titles:
-        response = make_client().get(url)
+        response = make_client(web_admin).get(url)
         assert response.context["title"] == title
         assert (
             f"<title>{title} – Cosmetic Inventory System</title>"
@@ -242,16 +272,17 @@ def test_data_mixin_sets_browser_titles_without_leaking_context() -> None:
         )
 
 
-def test_product_update_changes_existing_product() -> None:
+def test_product_update_changes_existing_product(web_user) -> None:
     product = Product.objects.create(
         name="Тестовая пудра",
         brand=Brand.objects.get(name="Maybelline"),
         category=Category.objects.get(name="Лицо"),
         quantity=1,
         expiry_date=localdate() + timedelta(days=90),
+        owner=web_user,
     )
     products_before = Product.objects.count()
-    response = make_client().post(
+    response = make_client(web_user).post(
         reverse("products:update", args=[product.slug]),
         {
             "name": "Обновлённая пудра",
@@ -273,18 +304,19 @@ def test_product_update_changes_existing_product() -> None:
         product.delete()
 
 
-def test_product_update_saves_uploaded_image() -> None:
+def test_product_update_saves_uploaded_image(web_user) -> None:
     product = Product.objects.create(
         name="Тестовый крем",
         brand=Brand.objects.get(name="Maybelline"),
         category=Category.objects.get(name="Лицо"),
         quantity=2,
         expiry_date=localdate() + timedelta(days=90),
+        owner=web_user,
     )
     try:
         with tempfile.TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
-                response = make_client().post(
+                response = make_client(web_user).post(
                     reverse("products:update", args=[product.slug]),
                     {
                         "name": product.name,
@@ -304,15 +336,16 @@ def test_product_update_saves_uploaded_image() -> None:
         product.delete()
 
 
-def test_product_update_does_not_save_invalid_changes() -> None:
+def test_product_update_does_not_save_invalid_changes(web_user) -> None:
     product = Product.objects.create(
         name="Тестовая сыворотка",
         brand=Brand.objects.get(name="L'Oreal"),
         category=Category.objects.get(name="Лицо"),
         quantity=2,
         expiry_date=localdate() + timedelta(days=90),
+        owner=web_user,
     )
-    response = make_client().post(
+    response = make_client(web_user).post(
         reverse("products:update", args=[product.slug]),
         {
             "name": "Испорченная сыворотка",
@@ -334,9 +367,9 @@ def test_product_update_does_not_save_invalid_changes() -> None:
         product.delete()
 
 
-def test_product_delete_get_only_displays_confirmation() -> None:
+def test_product_delete_get_only_displays_confirmation(web_admin) -> None:
     product = Product.objects.get(name="Шампунь")
-    response = make_client().get(
+    response = make_client(web_admin).get(
         reverse("products:delete", args=[product.slug])
     )
     html = response.content.decode()
@@ -348,16 +381,17 @@ def test_product_delete_get_only_displays_confirmation() -> None:
     assert 'name="csrfmiddlewaretoken"' in html
 
 
-def test_product_delete_post_removes_product() -> None:
+def test_product_delete_post_removes_product(web_user) -> None:
     product = Product.objects.create(
         name="Средство для удаления",
         brand=Brand.objects.get(name="Estel"),
         category=Category.objects.get(name="Волосы"),
         quantity=0,
         expiry_date=localdate() + timedelta(days=30),
+        owner=web_user,
     )
     product_id = product.pk
-    response = make_client().post(
+    response = make_client(web_user).post(
         reverse("products:delete", args=[product.slug])
     )
 
@@ -366,18 +400,21 @@ def test_product_delete_post_removes_product() -> None:
     assert not Product.objects.filter(pk=product_id).exists()
 
 
-def test_product_delete_rejects_post_without_csrf_token() -> None:
+def test_product_delete_rejects_post_without_csrf_token(web_user) -> None:
     product = Product.objects.create(
         name="Защищённое средство",
         brand=Brand.objects.get(name="Estel"),
         category=Category.objects.get(name="Волосы"),
         quantity=1,
         expiry_date=localdate() + timedelta(days=30),
+        owner=web_user,
     )
-    response = Client(
+    client = Client(
         HTTP_HOST="localhost",
         enforce_csrf_checks=True,
-    ).post(reverse("products:delete", args=[product.slug]))
+    )
+    client.force_login(web_user)
+    response = client.post(reverse("products:delete", args=[product.slug]))
 
     try:
         assert response.status_code == 403
@@ -386,9 +423,9 @@ def test_product_delete_rejects_post_without_csrf_token() -> None:
         product.delete()
 
 
-def test_unknown_product_update_and_delete_return_404() -> None:
+def test_unknown_product_update_and_delete_return_404(web_user) -> None:
     for route_name in ("products:update", "products:delete"):
-        response = make_client().get(
+        response = make_client(web_user).get(
             reverse(route_name, args=["unknown-product"])
         )
 
@@ -627,9 +664,9 @@ def test_products_paginate_and_preserve_query_parameters() -> None:
         ).delete()
 
 
-def test_product_detail_uses_orm_data() -> None:
+def test_product_detail_uses_orm_data(web_admin) -> None:
     with patch("products.views.current_date", return_value=FIXED_TODAY):
-        response = make_client().get("/products/tonalnyi-krem-1/")
+        response = make_client(web_admin).get("/products/tonalnyi-krem-1/")
 
     html = response.content.decode()
 

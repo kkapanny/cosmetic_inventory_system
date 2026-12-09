@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, F, Sum
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -79,7 +81,7 @@ class ProductListView(DataMixin, ListView):
         return context
 
 
-class ProductCreateView(DataMixin, CreateView):
+class ProductCreateView(LoginRequiredMixin, DataMixin, CreateView):
     model = Product
     form_class = ProductForm
     template_name = "products/form.html"
@@ -91,8 +93,12 @@ class ProductCreateView(DataMixin, CreateView):
         "cancel_url": reverse_lazy("products:list"),
     }
 
+    def form_valid(self, form):
+        form.instance.owner = self.request.user
+        return super().form_valid(form)
 
-class ProductUpdateView(DataMixin, UpdateView):
+
+class ProductUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
     model = Product
     form_class = ProductForm
     template_name = "products/form.html"
@@ -101,6 +107,12 @@ class ProductUpdateView(DataMixin, UpdateView):
     extra_context = {
         "submit_label": "Сохранить изменения",
     }
+
+    def get_queryset(self):
+        queryset = Product.objects.all()
+        if self.request.user.is_superuser:
+            return queryset
+        return queryset.filter(owner=self.request.user)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -111,10 +123,14 @@ class ProductUpdateView(DataMixin, UpdateView):
         return context
 
 
+@login_required
 @require_http_methods(["GET", "POST"])
 def product_delete(request: HttpRequest, slug: str) -> HttpResponse:
+    queryset = Product.objects.with_inventory_relations()
+    if not request.user.is_superuser:
+        queryset = queryset.filter(owner=request.user)
     product = get_object_or_404(
-        Product.objects.with_inventory_relations(),
+        queryset,
         slug=slug,
     )
     if request.method == "POST":
@@ -159,6 +175,13 @@ class ProductDetailView(DataMixin, DetailView):
             quantity_status=self.object.get_quantity_status(),
             expiry_status=self.object.get_expiry_status(today),
             needs_attention=self.object.needs_restock(today),
+            can_manage_product=(
+                self.request.user.is_authenticated
+                and (
+                    self.request.user.is_superuser
+                    or self.object.owner_id == self.request.user.pk
+                )
+            ),
         )
 
 

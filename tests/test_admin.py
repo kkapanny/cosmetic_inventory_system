@@ -48,9 +48,12 @@ def test_product_admin_configuration() -> None:
         "brand",
         "category",
         "expiry_date",
+        "owner",
     )
     assert product_admin.list_editable == ("quantity",)
-    assert product_admin.list_select_related == ("brand", "category")
+    assert product_admin.list_select_related == (
+        "brand", "category", "owner"
+    )
     assert product_admin.list_per_page == 25
     assert product_admin.view_on_site is True
     assert "low_stock" in product_admin.readonly_fields
