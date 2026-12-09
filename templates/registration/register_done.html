@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Регистрация завершена – {{ inventory_site_name }}{% endblock %}
+
+{% block content %}
+<section class="row justify-content-center py-4">
+    <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+        <div class="card border p-4">
+            <h1 class="h3 mb-3">Регистрация завершена</h1>
+            <p class="text-secondary">Учётная запись создана. Теперь вы можете войти в систему.</p>
+            <a class="btn btn-primary" href="{% url 'users:login' %}">Перейти ко входу</a>
+        </div>
+    </div>
+</section>
+{% endblock %}
