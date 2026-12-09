@@ -7,6 +7,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("homepage.urls")),
     path("products/", include("products.urls")),
+    path("users/", include("users.urls")),
 ]
 
 urlpatterns += static(

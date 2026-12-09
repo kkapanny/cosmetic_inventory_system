@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Вход – {{ inventory_site_name }}{% endblock %}
+
+{% block content %}
+<section class="row justify-content-center py-4" aria-labelledby="login-title">
+    <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+        <div class="card border p-4">
+            <h1 id="login-title" class="h3 mb-2">Вход в систему</h1>
+            <p class="text-secondary mb-4">Войдите, чтобы работать с косметическим инвентарём.</p>
+            <form method="post">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <div class="mb-3">
+                    <label class="form-label" for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+                    {{ form.username }}
+                    {% for error in form.username.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+                    {{ form.password }}
+                    {% for error in form.password.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                <input type="hidden" name="next" value="{{ next }}">
+                <button class="btn btn-primary w-100" type="submit">Войти</button>
+            </form>
+        </div>
+    </div>
+</section>
+{% endblock %}
