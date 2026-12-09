@@ -1,14 +1,12 @@
 {% extends "base.html" %}
 
-{% block title %}{{ page_title }}{% endblock %}
-
 {% block content %}
     <section class="py-4" aria-labelledby="products-title">
         <header
             class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4"
         >
             <div>
-                <h1 id="products-title">Косметические средства</h1>
+                <h1 id="products-title">{{ title }}</h1>
                 <p class="lead mb-2">
                     Просматривайте и находите косметику через Django ORM.
                 </p>

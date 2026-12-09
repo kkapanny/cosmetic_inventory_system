@@ -7,11 +7,11 @@ from django.urls import reverse_lazy
 from django.views.decorators.http import require_http_methods
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
+from cosmetic_inventory.utils import DataMixin
 from products.forms import ProductFilterForm, ProductForm
 from products.models import Brand, Category, Product
 
 
-PRODUCTS_PER_PAGE = 6
 PRODUCT_SORTS = {
     "expiry": ("expiry_date", "name", "pk"),
     "name": ("name", "pk"),
@@ -36,12 +36,12 @@ def prepare_product_items(
     ]
 
 
-class ProductListView(ListView):
+class ProductListView(DataMixin, ListView):
     model = Product
     template_name = "products/list.html"
     context_object_name = "products"
-    paginate_by = PRODUCTS_PER_PAGE
     allow_empty = True
+    title_page = "Косметические средства"
 
     def get_queryset(self):
         self.filter_form = ProductFilterForm(self.request.GET or None)
@@ -68,7 +68,6 @@ class ProductListView(ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context.update(
-            page_title="Косметические средства",
             product_items=prepare_product_items(
                 context["page_obj"].object_list, current_date()
             ),
@@ -80,26 +79,26 @@ class ProductListView(ListView):
         return context
 
 
-class ProductCreateView(CreateView):
+class ProductCreateView(DataMixin, CreateView):
     model = Product
     form_class = ProductForm
     template_name = "products/form.html"
     http_method_names = ["get", "post"]
+    title_page = "Добавить средство"
     extra_context = {
-        "page_title": "Добавить средство",
         "form_description": "Заполните данные косметического средства.",
         "submit_label": "Сохранить средство",
         "cancel_url": reverse_lazy("products:list"),
     }
 
 
-class ProductUpdateView(UpdateView):
+class ProductUpdateView(DataMixin, UpdateView):
     model = Product
     form_class = ProductForm
     template_name = "products/form.html"
     http_method_names = ["get", "post"]
+    title_page = "Редактировать средство"
     extra_context = {
-        "page_title": "Редактировать средство",
         "submit_label": "Сохранить изменения",
     }
 
@@ -129,7 +128,7 @@ def product_delete(request: HttpRequest, slug: str) -> HttpResponse:
     return render(request, "products/confirm_delete.html", context)
 
 
-class ProductDetailView(DetailView):
+class ProductDetailView(DataMixin, DetailView):
     model = Product
     template_name = "products/detail.html"
     context_object_name = "product"
@@ -154,13 +153,13 @@ class ProductDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         today = current_date()
-        context.update(
-            page_title=self.object.name,
+        return self.get_mixin_context(
+            context,
+            title=self.object.name,
             quantity_status=self.object.get_quantity_status(),
             expiry_status=self.object.get_expiry_status(today),
             needs_attention=self.object.needs_restock(today),
         )
-        return context
 
 
 def attention(request: HttpRequest) -> HttpResponse:

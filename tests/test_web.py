@@ -22,6 +22,7 @@ from django.views.generic import (
 )
 from PIL import Image
 
+from cosmetic_inventory.utils import DataMixin
 from products.models import Brand, Category, Product
 
 
@@ -203,6 +204,42 @@ def test_product_update_uses_updateview() -> None:
         resolve("/products/tonalnyi-krem-1/edit/").func.view_class,
         UpdateView,
     )
+
+
+def test_product_class_views_use_data_mixin() -> None:
+    from products.views import (
+        ProductCreateView,
+        ProductDetailView,
+        ProductListView,
+        ProductUpdateView,
+    )
+
+    for view_class in (
+        ProductListView,
+        ProductDetailView,
+        ProductCreateView,
+        ProductUpdateView,
+    ):
+        assert issubclass(view_class, DataMixin)
+    assert ProductListView.paginate_by == 6
+
+
+def test_data_mixin_sets_browser_titles_without_leaking_context() -> None:
+    titles = (
+        ("/products/", "Косметические средства"),
+        ("/products/tonalnyi-krem-1/", "Тональный крем"),
+        ("/products/create/", "Добавить средство"),
+        ("/products/tonalnyi-krem-1/edit/", "Редактировать средство"),
+        ("/products/", "Косметические средства"),
+    )
+
+    for url, title in titles:
+        response = make_client().get(url)
+        assert response.context["title"] == title
+        assert (
+            f"<title>{title} – Cosmetic Inventory System</title>"
+            in response.content.decode()
+        )
 
 
 def test_product_update_changes_existing_product() -> None:

@@ -1,13 +1,11 @@
 {% extends "base.html" %}
 
-{% block title %}{{ page_title }}{% endblock %}
-
 {% block content %}
     <section class="py-4" aria-labelledby="product-form-title">
         <div class="row justify-content-center">
             <div class="col-lg-8 col-xl-7">
                 <header class="mb-4">
-                    <h1 id="product-form-title">{{ page_title }}</h1>
+                    <h1 id="product-form-title">{{ title }}</h1>
                     <p class="lead mb-0">
                         {{ form_description }}
                     </p>
