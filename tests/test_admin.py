@@ -79,6 +79,13 @@ def test_admin_product_search_and_filter(admin_client: Client) -> None:
     assert filter_response.context["cl"].result_count == 1
 
 
+def test_custom_user_is_manageable_in_admin(admin_client: Client) -> None:
+    response = admin_client.get(reverse("admin:users_user_changelist"))
+
+    assert response.status_code == 200
+    assert "admin-test" in response.content.decode()
+
+
 def test_admin_can_restock_selected_products(admin_client: Client) -> None:
     url = reverse("admin:products_product_changelist")
     original_quantities = dict(
