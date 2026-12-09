@@ -52,6 +52,7 @@
         <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
             {% if user.is_authenticated %}
                 <span class="small text-secondary px-2">{{ user.name|default:user.username }}</span>
+                <a class="nav-link px-2" href="{% url 'users:password_change' %}">Сменить пароль</a>
                 <form method="post" action="{% url 'users:logout' %}" class="m-0">
                     {% csrf_token %}
                     <button class="btn btn-outline-secondary" type="submit">Выйти</button>

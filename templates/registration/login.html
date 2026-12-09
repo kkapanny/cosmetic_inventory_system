@@ -30,6 +30,7 @@
                 <input type="hidden" name="next" value="{{ next }}">
                 <button class="btn btn-primary w-100" type="submit">Войти</button>
             </form>
+            <a class="d-inline-block mt-3" href="{% url 'users:password_reset' %}">Забыли пароль?</a>
         </div>
     </div>
 </section>
