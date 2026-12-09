@@ -11,8 +11,9 @@ from django.db import connection
 from django.template.loader import render_to_string
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
-from django.urls import reverse
+from django.urls import resolve, reverse
 from django.utils.timezone import localdate
+from django.views.generic import ListView
 from PIL import Image
 
 from products.models import Brand, Category, Product
@@ -400,6 +401,10 @@ def test_products_list_uses_orm_data() -> None:
     assert 'href="/products/shampun-3/"' in html
 
 
+def test_products_list_uses_listview() -> None:
+    assert issubclass(resolve("/products/").func.view_class, ListView)
+
+
 def test_products_list_handles_empty_result() -> None:
     response = make_client().get(
         "/products/",
@@ -482,6 +487,13 @@ def test_products_handle_invalid_sort_and_page_parameters() -> None:
     assert response.context["page_obj"].number == 1
     assert "sort" in response.context["filter_form"].errors
     assert "Исправьте параметры фильтрации" in response.content.decode()
+
+
+def test_products_out_of_range_page_shows_last_page() -> None:
+    response = make_client().get("/products/", {"page": "999"})
+
+    assert response.status_code == 200
+    assert response.context["page_obj"].number == 1
 
 
 def test_products_paginate_and_preserve_query_parameters() -> None:

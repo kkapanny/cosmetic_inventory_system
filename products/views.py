@@ -1,11 +1,11 @@
 from datetime import date, timedelta
 
-from django.core.paginator import Paginator
 from django.db.models import Count, F, Sum
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
+from django.views.generic import ListView
 
 from products.forms import ProductFilterForm, ProductForm
 from products.models import Brand, Category, Product
@@ -36,39 +36,48 @@ def prepare_product_items(
     ]
 
 
-def products(request: HttpRequest) -> HttpResponse:
-    filter_form = ProductFilterForm(request.GET or None)
-    query = ""
-    selected_category = ""
-    selected_sort = "expiry"
-    if filter_form.is_valid():
-        query = filter_form.cleaned_data["q"]
-        category = filter_form.cleaned_data["category"]
-        selected_category = category.name if category else ""
-        selected_sort = filter_form.cleaned_data["sort"]
-    # сортировка применяется к ORM запросу
-    products_query = (
-        Product.objects.with_inventory_relations()
-        .matching(query)
-        .in_category(selected_category)
-        .order_by(*PRODUCT_SORTS[selected_sort])
-    )
-    paginator = Paginator(products_query, PRODUCTS_PER_PAGE)
-    page_obj = paginator.get_page(request.GET.get("page"))
-    product_items = prepare_product_items(
-        page_obj.object_list,
-        current_date(),
-    )
-    context = {
-        "page_title": "Косметические средства",
-        "product_items": product_items,
-        "page_obj": page_obj,
-        "filter_form": filter_form,
-        "query": query,
-        "selected_category": selected_category,
-        "selected_sort": selected_sort,
-    }
-    return render(request, "products/list.html", context)
+class ProductListView(ListView):
+    model = Product
+    template_name = "products/list.html"
+    context_object_name = "products"
+    paginate_by = PRODUCTS_PER_PAGE
+    allow_empty = True
+
+    def get_queryset(self):
+        self.filter_form = ProductFilterForm(self.request.GET or None)
+        self.query = ""
+        self.selected_category = ""
+        self.selected_sort = "expiry"
+        if self.filter_form.is_valid():
+            self.query = self.filter_form.cleaned_data["q"]
+            category = self.filter_form.cleaned_data["category"]
+            self.selected_category = category.name if category else ""
+            self.selected_sort = self.filter_form.cleaned_data["sort"]
+        return (
+            Product.objects.with_inventory_relations()
+            .matching(self.query)
+            .in_category(self.selected_category)
+            .order_by(*PRODUCT_SORTS[self.selected_sort])
+        )
+
+    def paginate_queryset(self, queryset, page_size):
+        paginator = self.get_paginator(queryset, page_size)
+        page = paginator.get_page(self.request.GET.get(self.page_kwarg))
+        return paginator, page, page.object_list, page.has_other_pages()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            page_title="Косметические средства",
+            product_items=prepare_product_items(
+                context["page_obj"].object_list, current_date()
+            ),
+            filter_form=self.filter_form,
+            query=self.query,
+            selected_category=self.selected_category,
+            selected_sort=self.selected_sort,
+        )
+        return context
 
 
 @require_http_methods(["GET", "POST"])
