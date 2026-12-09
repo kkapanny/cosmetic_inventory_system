@@ -7,10 +7,14 @@ app_name = "products"
 
 urlpatterns = [
     path("", views.ProductListView.as_view(), name="list"),
-    path("create/", views.product_create, name="create"),
+    path("create/", views.ProductCreateView.as_view(), name="create"),
     path("attention/", views.attention, name="attention"),
     path("statistics/", views.statistics, name="statistics"),
-    path("<slug:slug>/edit/", views.product_update, name="update"),
+    path(
+        "<slug:slug>/edit/",
+        views.ProductUpdateView.as_view(),
+        name="update",
+    ),
     path("<slug:slug>/delete/", views.product_delete, name="delete"),
     path(
         "<slug:slug>/",

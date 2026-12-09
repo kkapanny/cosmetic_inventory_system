@@ -13,7 +13,13 @@ from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 from django.utils.timezone import localdate
-from django.views.generic import DetailView, ListView, TemplateView
+from django.views.generic import (
+    CreateView,
+    DetailView,
+    ListView,
+    TemplateView,
+    UpdateView,
+)
 from PIL import Image
 
 from products.models import Brand, Category, Product
@@ -70,6 +76,13 @@ def test_product_create_page_displays_modelform() -> None:
     assert 'type="date"' in html
     assert 'enctype="multipart/form-data"' in html
     assert 'name="image"' in html
+
+
+def test_product_create_uses_createview() -> None:
+    assert issubclass(
+        resolve(reverse("products:create")).func.view_class,
+        CreateView,
+    )
 
 
 def test_product_create_saves_uploaded_image() -> None:
@@ -185,6 +198,13 @@ def test_product_update_page_uses_existing_instance() -> None:
     assert 'value="2027-03-15"' in html
 
 
+def test_product_update_uses_updateview() -> None:
+    assert issubclass(
+        resolve("/products/tonalnyi-krem-1/edit/").func.view_class,
+        UpdateView,
+    )
+
+
 def test_product_update_changes_existing_product() -> None:
     product = Product.objects.create(
         name="Тестовая пудра",
@@ -212,6 +232,37 @@ def test_product_update_changes_existing_product() -> None:
         assert Product.objects.count() == products_before
         assert product.name == "Обновлённая пудра"
         assert product.quantity == 4
+    finally:
+        product.delete()
+
+
+def test_product_update_saves_uploaded_image() -> None:
+    product = Product.objects.create(
+        name="Тестовый крем",
+        brand=Brand.objects.get(name="Maybelline"),
+        category=Category.objects.get(name="Лицо"),
+        quantity=2,
+        expiry_date=localdate() + timedelta(days=90),
+    )
+    try:
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = make_client().post(
+                    reverse("products:update", args=[product.slug]),
+                    {
+                        "name": product.name,
+                        "brand": product.brand_id,
+                        "category": product.category_id,
+                        "quantity": product.quantity,
+                        "expiry_date": product.expiry_date,
+                        "image": make_product_image(),
+                    },
+                )
+                product.refresh_from_db()
+
+                assert response.status_code == 302
+                assert response.url == product.get_absolute_url()
+                assert Path(media_root, product.image.name).is_file()
     finally:
         product.delete()
 

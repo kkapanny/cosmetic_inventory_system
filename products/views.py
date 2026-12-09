@@ -3,9 +3,9 @@ from datetime import date, timedelta
 from django.db.models import Count, F, Sum
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import reverse_lazy
 from django.views.decorators.http import require_http_methods
-from django.views.generic import DetailView, ListView
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from products.forms import ProductFilterForm, ProductForm
 from products.models import Brand, Category, Product
@@ -80,46 +80,36 @@ class ProductListView(ListView):
         return context
 
 
-@require_http_methods(["GET", "POST"])
-def product_create(request: HttpRequest) -> HttpResponse:
-    form = ProductForm(
-        request.POST if request.method == "POST" else None,
-        request.FILES if request.method == "POST" else None,
-    )
-    if request.method == "POST" and form.is_valid():
-        product = form.save()
-        return redirect(product)
-
-    context = {
+class ProductCreateView(CreateView):
+    model = Product
+    form_class = ProductForm
+    template_name = "products/form.html"
+    http_method_names = ["get", "post"]
+    extra_context = {
         "page_title": "Добавить средство",
         "form_description": "Заполните данные косметического средства.",
-        "form": form,
         "submit_label": "Сохранить средство",
-        "cancel_url": reverse("products:list"),
+        "cancel_url": reverse_lazy("products:list"),
     }
-    return render(request, "products/form.html", context)
 
 
-@require_http_methods(["GET", "POST"])
-def product_update(request: HttpRequest, slug: str) -> HttpResponse:
-    product = get_object_or_404(Product, slug=slug)
-    form = ProductForm(
-        request.POST if request.method == "POST" else None,
-        request.FILES if request.method == "POST" else None,
-        instance=product,
-    )
-    if request.method == "POST" and form.is_valid():
-        product = form.save()
-        return redirect(product)
-
-    context = {
+class ProductUpdateView(UpdateView):
+    model = Product
+    form_class = ProductForm
+    template_name = "products/form.html"
+    http_method_names = ["get", "post"]
+    extra_context = {
         "page_title": "Редактировать средство",
-        "form_description": f"Измените данные средства «{product.name}».",
-        "form": form,
         "submit_label": "Сохранить изменения",
-        "cancel_url": product.get_absolute_url(),
     }
-    return render(request, "products/form.html", context)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(
+            form_description=f"Измените данные средства «{self.object.name}».",
+            cancel_url=self.object.get_absolute_url(),
+        )
+        return context
 
 
 @require_http_methods(["GET", "POST"])
