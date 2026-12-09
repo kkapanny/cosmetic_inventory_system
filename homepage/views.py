@@ -1,12 +1,11 @@
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.views.generic import TemplateView
 
 
-def index(request: HttpRequest) -> HttpResponse:
-    context = {
-        "page_title": "Cosmetic Inventory System",
-    }
-    return render(request, "homepage/index.html", context)
+class IndexView(TemplateView):
+    template_name = "homepage/index.html"
+    extra_context = {"page_title": "Cosmetic Inventory System"}
 
 
 def page_not_found(

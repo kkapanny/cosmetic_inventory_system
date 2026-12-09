@@ -5,7 +5,7 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
-from django.views.generic import ListView
+from django.views.generic import DetailView, ListView
 
 from products.forms import ProductFilterForm, ProductForm
 from products.models import Brand, Category, Product
@@ -139,35 +139,38 @@ def product_delete(request: HttpRequest, slug: str) -> HttpResponse:
     return render(request, "products/confirm_delete.html", context)
 
 
-def product_detail(
-    request: HttpRequest, slug: str
-) -> HttpResponse:
-    try:
-        product = get_object_or_404(
-            Product.objects.with_inventory_relations(),
-            slug=slug,
-        )
-    except Http404:
-        context = {
-            "page_title": "Средство не найдено",
-            "product_slug": slug,
-        }
-        return render(
-            request,
-            "products/not_found.html",
-            context,
-            status=404,
-        )
+class ProductDetailView(DetailView):
+    model = Product
+    template_name = "products/detail.html"
+    context_object_name = "product"
 
-    today = current_date()
-    context = {
-        "page_title": product.name,
-        "product": product,
-        "quantity_status": product.get_quantity_status(),
-        "expiry_status": product.get_expiry_status(today),
-        "needs_attention": product.needs_restock(today),
-    }
-    return render(request, "products/detail.html", context)
+    def get_queryset(self):
+        return Product.objects.with_inventory_relations()
+
+    def get(self, request, *args, **kwargs):
+        try:
+            return super().get(request, *args, **kwargs)
+        except Http404:
+            return render(
+                request,
+                "products/not_found.html",
+                {
+                    "page_title": "Средство не найдено",
+                    "product_slug": kwargs["slug"],
+                },
+                status=404,
+            )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        today = current_date()
+        context.update(
+            page_title=self.object.name,
+            quantity_status=self.object.get_quantity_status(),
+            expiry_status=self.object.get_expiry_status(today),
+            needs_attention=self.object.needs_restock(today),
+        )
+        return context
 
 
 def attention(request: HttpRequest) -> HttpResponse:

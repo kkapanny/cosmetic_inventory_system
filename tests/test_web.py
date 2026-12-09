@@ -13,7 +13,7 @@ from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 from django.utils.timezone import localdate
-from django.views.generic import ListView
+from django.views.generic import DetailView, ListView, TemplateView
 from PIL import Image
 
 from products.models import Brand, Category, Product
@@ -376,6 +376,10 @@ def test_homepage() -> None:
     assert 'aria-current="page"' in html
 
 
+def test_homepage_uses_templateview() -> None:
+    assert issubclass(resolve("/").func.view_class, TemplateView)
+
+
 def test_products_list_uses_orm_data() -> None:
     with patch("products.views.current_date", return_value=FIXED_TODAY):
         response = make_client().get("/products/")
@@ -554,6 +558,13 @@ def test_product_detail_uses_orm_data() -> None:
     assert 'href="/products/"' in html
     assert 'href="/products/tonalnyi-krem-1/edit/"' in html
     assert 'href="/products/tonalnyi-krem-1/delete/"' in html
+
+
+def test_product_detail_uses_detailview() -> None:
+    assert issubclass(
+        resolve("/products/tonalnyi-krem-1/").func.view_class,
+        DetailView,
+    )
 
 
 def test_product_detail_displays_normal_status() -> None:

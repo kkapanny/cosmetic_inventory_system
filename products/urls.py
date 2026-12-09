@@ -14,7 +14,7 @@ urlpatterns = [
     path("<slug:slug>/delete/", views.product_delete, name="delete"),
     path(
         "<slug:slug>/",
-        views.product_detail,
+        views.ProductDetailView.as_view(),
         name="detail",
     ),
 ]
